@@ -1,3 +1,13 @@
+# Architecture Diagram
+
+## High-level CI/CD provisioning view
+![Architecture](docs/high-level_CICD_provisioning_view.webp)
+## Cloud Infrastructure, CI/CD Architecture & Application traffic Flow Diagram
+![Architecture](docs/Cloud_Infrastructure_CICD_Architecture_Application_Traffic_flow_Diagram.jpg)
+
+
+
+
 # Development Guide
 
 This guide outlines the step-by-step procedures to deploy, verify, and interact with the Project Bedrock microservices infrastructure. It details how to initialize your Terraform core components, resolve typical account boundaries, handle database configurations, and trigger your automated resource pipelines.
@@ -276,3 +286,6 @@ Configure Databases
       ↓
 Retrieve Load Balancer URL
 ```
+
+
+

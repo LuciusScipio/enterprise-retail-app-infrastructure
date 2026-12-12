@@ -1,12 +1,48 @@
-# Architecture Diagram
+# Architecture Overview
+**Infrastructure provisioning (CI/CD)** and **runtime network traffic** to deliver a secure, production-grade deployment of the **Retail Store Sample App** on AWS.
+
 
 ## High-level CI/CD provisioning view
 ![Architecture](docs/high-level_CICD_provisioning_view.webp)
+
+This diagram illustrates the **Infrastructure as Code (IaC) ownership tree**—how code changes flow from version control into live AWS and Kubernetes resources.
+
+* **CI/CD Automation (`GitHub` → `GitHub Actions` → `Terraform`):**
+  * **Pull Requests** trigger `terraform plan` and post the execution plan as a PR comment for review.
+  * **Merges to `main`** trigger `terraform apply` using GitHub repository secrets and remote state stored securely in **Amazon S3**.
+* **AWS Networking Layer (`project-bedrock-vpc`):**
+  * **Public Subnets:** Host the internet-facing **Application Load Balancer (ALB)** across multiple Availability Zones.
+  * **Private Subnets:** Isolate backend data stores (**Amazon RDS** for MySQL & PostgreSQL) and compute nodes from direct internet access.
+* **Kubernetes Layer (`project-bedrock-cluster`):**
+  * Provisions an Amazon EKS cluster running the `retail-app` namespace.
+  * Deploys the core **Microservices** (plus in-cluster **RabbitMQ** and **Redis** pods) and the Kubernetes **Ingress** resource managed by the **AWS Load Balancer Controller**.
+
 ## Cloud Infrastructure, CI/CD Architecture & Application traffic Flow Diagram
 ![Architecture](docs/Cloud_Infrastructure_CICD_Architecture_Application_Traffic_flow_Diagram.jpg)
 
+This diagram maps out how **control plane provisioning**, **live user traffic**, **observability**, and **serverless event pipelines** interact across the environment.
+
+#### Control & Provisioning Flows (Dashed Purple Arrows)
+* **IaC Provisioning:** **Terraform** builds the core VPC (`project-bedrock-vpc`), EKS cluster (`project-bedrock-cluster`), RDS instances, DynamoDB tables, S3 bucket, and Lambda function.
+* **Ingress & ALB Reconciliation:**
+  * Inside the `retail-app` namespace, the Kubernetes **Ingress** manifest targets the **`UI Service (ClusterIP)`** using `Targets Service (YAML)`.
+  * The **AWS Load Balancer Controller** watches the Ingress resource, discovers the target pods behind the `UI Service`, and automatically provisions/configures the **ALB** in the public subnets.
+* **Observability:** EKS Control Plane logs and container logs via the **CloudWatch Observability Add-on** ship directly to **Amazon CloudWatch**.
+
+#### Runtime User Traffic (Solid Teal Arrows)
+1. **Internet → ALB (Public Subnets):** External shoppers reach the storefront over HTTP/HTTPS via the internet-facing ALB.
+2. **ALB → UI Pods (Private Subnets):** Using `ip` target mode, the ALB routes traffic directly to the **`UI Pods`** (or via the `UI Service` when using `instance` mode).
+3. **UI Pods → Backend Services & Microservices:** The frontend communicates internally through Kubernetes **Backend Services** (`catalog`, `cart`, `orders`, `checkout`) to reach downstream **Microservice Pods** and in-cluster **RabbitMQ / Redis** pods.
+4. **Microservices → Managed Data Layer:**
+   * **Amazon RDS (MySQL & PostgreSQL):** Hosted inside private subnets and protected by dedicated Security Groups allowing inbound database traffic strictly from EKS nodes/pods. 
+   * **Amazon DynamoDB:** Accessed privately over the AWS backbone via a **VPC Gateway Endpoint** without traversing the public internet.
+
+#### Serverless Asset Pipeline & Security
+* **Event-Driven Image Processing:** Product images uploaded to the private S3 bucket trigger the **`bedrock-asset-processor`** AWS Lambda function via S3 Event Notifications, logging uploaded filenames to CloudWatch Logs.
+* **Least-Privilege Developer Access:** The **`bedrock-dev-view`** IAM user is granted AWS `ReadOnlyAccess`, `s3:PutObject` on the assets bucket, and is mapped to the Kubernetes **`view` ClusterRole** for read-only cluster troubleshooting using the command `kubectl get pods -n retail-app`.
 
 
+---
 
 # Development Guide
 
